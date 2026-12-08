@@ -2,7 +2,7 @@
 # meta developer: @dubai_ip
 # meta banner: https://raw.githubusercontent.com/crypto-killu/modules-by-killu/main/banners/MultiAcc.jpg
 # scope: Heroku_only
-# version: 5.1
+# version: 5.3
 # author: Killu
 # desc: Управление всеми своими твинк аккаунтами в Telegram
 # ◇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◇
@@ -13,6 +13,7 @@ import re
 import json
 import io
 from datetime import datetime
+from types import SimpleNamespace
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
@@ -30,6 +31,7 @@ except ImportError:
     StoryReportRequest = None
     _STORY_REPORT = False
 from telethon.tl.functions.contacts import BlockRequest
+from telethon.tl.functions.help import GetAppConfigRequest
 from telethon.tl.types import (
     InputReportReasonSpam,
     InputReportReasonViolence,
@@ -50,6 +52,7 @@ from telethon.errors import (
     InviteHashExpiredError,
     InviteHashInvalidError,
     ChannelPrivateError,
+    UnauthorizedError,
 )
 
 from .. import loader, utils
@@ -194,21 +197,21 @@ OK = "<tg-emoji emoji-id=5458805056990119991>🌘</tg-emoji>"
 ERR = "<tg-emoji emoji-id=5456537889783452967>🌘</tg-emoji>"
 INFO = "<tg-emoji emoji-id=5456307331644037599>🌘</tg-emoji>"
 
-_RANGE = ("range", "Диапазон акков", "Какие аккаунты задействовать: номера из меню, напр. 5-10 (не указал — все)", False)
+_RANGE = ("range", "Диапазон акков", "Введи диапазон аккаунтов", False)
 
 # id: (заголовок, кнопка в меню, [(поле, кнопка, подсказка, обязательное)])
 ACTIONS = {
-    "join": ("Вступление в канал/чат", "Вступить в канал/чат", [("link", "Ссылка", "Ссылка на канал/чат", True)]),
-    "leave": ("Выход из канала/чата", "Покинуть канал/чат", [("link", "Ссылка", "Ссылка на канал/чат или @юзер", True)]),
-    "bot": ("Запуск бота", "Запустить бота", [("link", "Ссылка", "Ссылка на бота (можно реферальную)", True), _RANGE]),
-    "send": ("Рассылка", "Рассылка", [("target", "Получатель", "@юзер", True), ("text", "Текст", "Текст сообщения", True)]),
-    "react": ("Реакция", "Реакция", [("link", "Ссылка", "Ссылка на пост", True), ("reaction", "Реакция", "Эмодзи реакции", True), _RANGE]),
-    "views": ("Просмотры", "Просмотры", [("link", "Канал/пост", "@канал или ссылка на пост", True), ("count", "Кол-во постов", "Сколько последних постов (только для канала)", False)]),
-    "button": ("Нажатие кнопки", "Нажать кнопку", [("target", "Ссылка/бот", "Ссылка на сообщение или @бот", True), ("num", "Номер кнопки", "Номер кнопки, с 1", True), _RANGE]),
-    "dsoo": ("Удаление сообщений", "Удалить N сообщений", [("target", "Юзер", "@юзер", True), ("count", "Кол-во", "Сколько последних сообщений", True), _RANGE]),
-    "block": ("Блокировка", "Заблокировать", [("target", "Юзер", "@юзер", True)]),
-    "report": ("Жалоба", "Жалоба", [("target", "Цель", "@юзер или ссылка", True), ("reason", "Причина", None, True), ("comment", "Комментарий", "Комментарий к жалобе", False)]),
-    "spam": ("Проверка спам-бана", "Спам-бан", []),
+    "join": ("Вступление в канал/чат", "Вступить в канал/чат", [("link", "Ссылка", "Введи ссылку на канал/чат", True), _RANGE]),
+    "leave": ("Выход из канала/чата", "Покинуть канал/чат", [("link", "Ссылка", "Введи ссылку или @юзер", True), _RANGE]),
+    "bot": ("Запуск бота", "Запустить бота", [("link", "Ссылка", "Введи ссылку на бота", True), _RANGE]),
+    "send": ("Рассылка", "Рассылка", [("target", "Получатель", "Введи @юзер", True), ("text", "Текст", "Введи текст", True), _RANGE]),
+    "react": ("Реакция", "Реакция", [("link", "Ссылка", "Введи ссылку на пост", True), ("reaction", "Реакция", "Введи эмодзи", True), _RANGE]),
+    "views": ("Просмотры", "Просмотры", [("link", "Канал/пост", "Введи @канал или ссылку на пост", True), ("count", "Кол-во постов", "Введи кол-во постов", False), _RANGE]),
+    "button": ("Нажатие кнопки", "Нажать кнопку", [("target", "Ссылка/бот", "Введи ссылку или @бота", True), ("num", "Номер кнопки", "Введи номер кнопки", True), _RANGE]),
+    "dsoo": ("Удаление сообщений", "Удалить N сообщений", [("target", "Юзер", "Введи @юзер", True), ("count", "Кол-во", "Введи кол-во сообщений", True), _RANGE]),
+    "block": ("Блокировка", "Заблокировать", [("target", "Юзер", "Введи @юзер", True), _RANGE]),
+    "report": ("Жалоба", "Жалоба", [("target", "Цель", "Введи @юзер или ссылку", True), ("reason", "Причина", None, True), ("comment", "Комментарий", "Введи комментарий", False), _RANGE]),
+    "spam": ("Проверка спам-бана", "Спам-бан", [_RANGE]),
 }
 
 REASON_SECTIONS = [
@@ -240,7 +243,10 @@ FAQ = (
     "«Автоопределение» само поймёт тип цели и отправит все причины.</blockquote>\n\n"
     "<strong>Как удалить аккаунт или выгрузить сессии?</strong>\n"
     "<blockquote><code>delacc 2</code> — удалить аккаунт №2 из меню.\n"
-    "<code>tfile</code> — файл со всеми сессиями, лучше только в Избранном.</blockquote>"
+    "<code>delf</code> — удалить все замороженные и удалённые аккаунты.\n"
+    "<code>tfile</code> — файл со всеми сессиями, лучше только в Избранном.</blockquote>\n\n"
+    "<strong>Что значит ❄️ в меню?</strong>\n"
+    "<blockquote>Аккаунт заморожен или удалён — действия на нём не сработают.</blockquote>"
 )
 
 
@@ -254,6 +260,7 @@ class MultiAccMod(loader.Module):
         self._accounts = {}
         self._vals = {}
         self._add = {}
+        self._dead = set()
         self._loaded = False
         self._client = None
 
@@ -349,17 +356,15 @@ class MultiAccMod(loader.Module):
             try:
                 c = TelegramClient(StringSession(info["session"]), api_id, api_hash)
                 await c.connect()
-                if not await c.is_user_authorized():
-                    continue
-                me = await c.get_me()
-                self._patch(c, me)
-                self._accounts[int(uid_str)] = {
-                    "client": c,
-                    "me": me,
-                    "phone": info.get("phone", ""),
-                }
+                me = await c.get_me() if await c.is_user_authorized() else None
             except Exception as e:
                 logger.error(f"Не удалось загрузить аккаунт: {e}")
+                continue
+            if me is None:  # удалён или вылетел — оставляем, чтобы был виден в меню и его убрал delf
+                me = SimpleNamespace(id=int(uid_str), first_name=info.get("name") or "Без имени", last_name="", username=None)
+            else:
+                self._patch(c, me)
+            self._accounts[int(uid_str)] = {"client": c, "me": me, "phone": info.get("phone", "")}
 
         self._loaded = True
         self._client = client
@@ -392,20 +397,22 @@ class MultiAccMod(loader.Module):
     # ── Массовые операции (общий паттерн) ────────────────────
 
     async def _run_on_all(self, range_str, action, not_found="Не найдено"):
-        """Запускает action(client, name) на выбранных аккаунтах, возвращает строки результатов."""
-        accs, results = self._select(range_str)
-        for _, d in accs:
+        """Запускает action(client, name) на выбранных аккаунтах одновременно, возвращает строки результатов."""
+        accs, errs = self._select(range_str)
+
+        async def one(d):
             c, name = d["client"], self._name(d["me"])
             try:
-                results.append(await action(c, name))
+                return await action(c, name)
             except FloodWaitError as e:
-                results.append(f"{ERR} {name}: FloodWait {e.seconds}с")
+                return f"{ERR} {name}: FloodWait {e.seconds}с"
             except Exception as e:
                 err = str(e)
                 if "Cannot find any entity" in err:
                     err = not_found
-                results.append(f"{ERR} {name}: {err}")
-        return results
+                return f"{ERR} {name}: {err}"
+
+        return errs + list(await asyncio.gather(*(one(d) for _, d in accs)))
 
     @staticmethod
     def _result(emoji_id, title, results):
@@ -431,14 +438,38 @@ class MultiAccMod(loader.Module):
 
     # ── Меню ─────────────────────────────────────────────────
 
+    async def _is_dead(self, d):
+        """Аккаунт заморожен или удалён."""
+        c = d["client"]
+        try:
+            if not c.is_connected():
+                await c.connect()
+            if await c.get_me() is None:  # get_me отдаёт None, если сессия больше не действует
+                return True
+            cfg = (await c(GetAppConfigRequest(hash=0))).config
+            return any(getattr(kv, "key", "") == "freeze_since_date" for kv in getattr(cfg, "value", []))
+        except UnauthorizedError:
+            return True
+        except Exception as e:
+            logger.error(f"Не проверил статус {self._name(d['me'])}: {e}")
+            return False
+
+    async def _refresh_dead(self):
+        flags = await asyncio.gather(*(self._is_dead(d) for d in self._accounts.values()))
+        self._dead = {uid for uid, dead in zip(self._accounts, flags) if dead}
+
     async def accmenucmd(self, message):
         """— меню аккаунтов"""
         await self._load(message.client)
+        await self._refresh_dead()
         text, kb = self._menu()
         await self._form(message, text, kb)
 
     def _menu(self):
-        names = "\n".join(f"<b>{i}.</b> {utils.escape_html(self._name(d['me']))}" for i, d in enumerate(self._accounts.values(), 1))
+        names = "\n".join(
+            f"<b>{'❄️' if uid in self._dead else ''}{i}.</b> {utils.escape_html(self._name(d['me']))}"
+            for i, (uid, d) in enumerate(self._accounts.items(), 1)
+        )
         text = (
             '<tg-emoji emoji-id="5456625794879099391">🌘</tg-emoji> <strong>Меню аккаунтов:</strong>\n\n'
             f"<blockquote expandable>{names or 'Нет аккаунтов'}</blockquote>\n\n"
@@ -464,6 +495,8 @@ class MultiAccMod(loader.Module):
             text += "\n\n<blockquote>" + "\n".join(filled) + "</blockquote>"
         kb = []
         for k, label, prompt, required in fields:
+            if k == "range" and len(self._accounts) <= 10:
+                continue
             if prompt is None:  # причина жалобы выбирается кнопками, а не вводом
                 kb.append([{"text": "Выбрать причину", "callback": self._reasons_cb}])
                 continue
@@ -552,7 +585,7 @@ class MultiAccMod(loader.Module):
             if a.get("phone"):
                 text += f"\n\n<blockquote>Номер: <code>+{self._phone(a['phone'])}</code></blockquote>"
             kb = [
-                [inp("Номер", "phone", "Номер телефона, напр. +8801349872616")],
+                [inp("Номер", "phone", "Введи номер телефона")],
                 [{"text": "Отправить код", "callback": self._send_code_cb, "style": "primary"}],
             ]
         else:
@@ -565,8 +598,8 @@ class MultiAccMod(loader.Module):
             if filled:
                 text += "\n\n<blockquote>" + "\n".join(filled) + "</blockquote>"
             kb = [
-                [inp("Код", "code", "Код из Telegram")],
-                [inp("Облачный пароль", "password", "Облачный пароль (2FA)")],
+                [inp("Код", "code", "Введи код")],
+                [inp("Облачный пароль", "password", "Введи облачный пароль")],
                 [{"text": "Подтвердить", "callback": self._confirm_cb, "style": "primary"}],
             ]
         if note:
@@ -704,21 +737,66 @@ class MultiAccMod(loader.Module):
     async def _delacc_no(self, call: InlineCall):
         await call.edit(f"{OK} <b>Удаление отменено</b>")
 
+    def _dead_list(self, uids):
+        return "\n".join(
+            f"❄️ {utils.escape_html(self._name(self._accounts[u]['me']))} <code>+{self._accounts[u]['phone']}</code>" for u in uids
+        )
+
+    async def delfcmd(self, message):
+        """— удалить все замороженные и удалённые аккаунты"""
+        await self._load(message.client)
+        await utils.answer(message, '<tg-emoji emoji-id="5328311576736833844">🔴</tg-emoji> <strong>Проверяю аккаунты</strong>')
+        await self._refresh_dead()
+        if not self._dead:
+            return await utils.answer(message, f"{OK} <b>Замороженных и удалённых аккаунтов нет</b>")
+        await self._form(
+            message,
+            (
+                f"<tg-emoji emoji-id=5980925264589232084>⚠️</tg-emoji> <b>Замороженные и удалённые аккаунты: {len(self._dead)}</b>\n\n"
+                f"<blockquote expandable>{self._dead_list(self._dead)}</blockquote>\n\n"
+                "Юзербот выйдет из этих аккаунтов, а сессии будут удалены из модуля.\n\n"
+                "<b><u>Это действие нельзя отменить.</u></b>"
+            ),
+            [[
+                {"text": "Удалить", "callback": self._delf_yes, "style": "danger"},
+                {"text": "Отмена", "callback": self._delacc_no, "style": "primary"},
+            ]],
+        )
+
+    async def _delf_yes(self, call: InlineCall):
+        uids = [u for u in self._dead if u in self._accounts]
+        if not uids:
+            return await call.edit(f"{INFO} Аккаунты уже удалены")
+        await call.edit('<tg-emoji emoji-id="5328311576736833844">🔴</tg-emoji> <strong>Обработка</strong>')
+        listing = self._dead_list(uids)
+
+        async def out(uid):
+            try:
+                await self._accounts[uid]["client"].log_out()
+            except Exception as e:
+                logger.error(f"log_out для {uid} не удался: {e}")
+
+        await asyncio.gather(*(out(u) for u in uids))
+        for u in uids:
+            del self._accounts[u]
+        self._dead.clear()
+        self._save()
+        await call.edit(
+            f"<tg-emoji emoji-id=5458572596180193103>🌘</tg-emoji> <b>Удалено аккаунтов: {len(uids)}</b>\n\n"
+            f"<blockquote expandable>{listing}</blockquote>"
+        )
+
     async def _a_join(self, v):
-        results = []
-        for _, d in self._accounts.items():
-            c, name = d["client"], self._name(d["me"])
+        async def act(c, name):
             try:
                 await self._do_join(c, v["link"])
-                results.append(f"{OK} {name}")
             except UserAlreadyParticipantError:
-                results.append(f"{ERR} {name} — уже в чате")
+                return f"{ERR} {name} — уже в чате"
             except (InviteHashExpiredError, InviteHashInvalidError, ChannelPrivateError) as e:
-                results.append(f"{ERR} {name}: {type(e).__name__}")
-                break
-            except Exception as e:
-                results.append(f"{ERR} {name}: {e}")
-        return self._result("5458502532378693210", "Результат вступления", results)
+                return f"{ERR} {name}: {type(e).__name__}"
+            return f"{OK} {name}"
+
+        return self._result("5458502532378693210", "Результат вступления", await self._run_on_all(v.get("range"), act))
 
     @staticmethod
     async def _do_join(client, link):
@@ -743,7 +821,7 @@ class MultiAccMod(loader.Module):
                     return f"{ERR} {name} — не состоит в чате"
                 raise
 
-        return self._result("5458567764341985638", "Результат выхода", await self._run_on_all(None, act))
+        return self._result("5458567764341985638", "Результат выхода", await self._run_on_all(v.get("range"), act))
 
     async def _a_bot(self, v):
         clean = v["link"]
@@ -778,7 +856,7 @@ class MultiAccMod(loader.Module):
             await c.send_message(v["target"].lstrip("@"), v["text"])
             return f"{OK} {name}"
 
-        return self._result("5458567764341985638", "Результат рассылки", await self._run_on_all(None, act))
+        return self._result("5458567764341985638", "Результат рассылки", await self._run_on_all(v.get("range"), act))
 
     async def _a_react(self, v):
         ident, msg_id = _parse_tme_channel(v["link"])
@@ -824,7 +902,7 @@ class MultiAccMod(loader.Module):
                 await asyncio.sleep(0.3)
             return f"{OK} {name}"
 
-        results = await self._run_on_all(None, act, "Не подписан на канал")
+        results = await self._run_on_all(v.get("range"), act, "Не подписан на канал")
         return self._result("5458443008426936556", "Результат просмотров", results)
 
     async def _a_spam(self, v):
@@ -848,7 +926,7 @@ class MultiAccMod(loader.Module):
             date = re.search(r"(?:до|until)\s+(\d{1,2}[.\s]\w+[.\s]\d{4})", resp.text, re.I)
             return f"{ERR} {name} — ОГРАНИЧЕН" + (f" до {date.group(1)}" if date else "")
 
-        return self._result("5458443008426936556", "Спам-бан", await self._run_on_all(None, act))
+        return self._result("5458443008426936556", "Спам-бан", await self._run_on_all(v.get("range"), act))
 
     async def _a_button(self, v):
         if not v["num"].isdigit() or int(v["num"]) < 1:
@@ -907,7 +985,7 @@ class MultiAccMod(loader.Module):
             await c(BlockRequest(id=await c.get_entity(clean)))
             return f"{OK} {name}"
 
-        return self._result("5458567764341985638", "Блокировка", await self._run_on_all(None, act, "Не найден"))
+        return self._result("5458567764341985638", "Блокировка", await self._run_on_all(v.get("range"), act, "Не найден"))
 
     # ── Файл с сессиями ──────────────────────────────────────
 
@@ -987,9 +1065,9 @@ class MultiAccMod(loader.Module):
         if any(t[0] == "story" for t in tasks) and not _STORY_REPORT:
             return f"{ERR} Жалобы на истории не поддерживаются. Обнови Telethon."
 
-        results = []
-        for _, d in self._accounts.items():
-            c, name = d["client"], self._name(d["me"])
+        # аккаунты жалуются одновременно, причины внутри одного аккаунта — по очереди
+        async def act(c, name):
+            results = []
             for rtype, reason_data, label in tasks:
                 try:
                     entity = await c.get_entity(peer_id)
@@ -1015,8 +1093,9 @@ class MultiAccMod(loader.Module):
                     results.append(f"{OK} <b>{name}</b> — <i>{label}</i>")
                 except Exception as e:
                     results.append(f"{ERR} <b>{name}</b>: <code>{e}</code> (<i>{label}</i>)")
+            return "\n".join(results)
 
-        return self._result("5458567764341985638", "Результат жалоб", results)
+        return self._result("5458567764341985638", "Результат жалоб", await self._run_on_all(v.get("range"), act))
 
     def _build_report_tasks(self, key, kind, target_id):
         """Возвращает список задач или строку-ошибку ('detect' = нужно определить тип)."""
